@@ -193,6 +193,14 @@
     },
     {
       "minimumMacOS" : "13.0",
+      "published" : "2026-12-17",
+      "sha256" : "d265e7f2697674a533e281b1656b0cc125193c41c3bd7721b0029f6130465e8c",
+      "size" : 2473477,
+      "url" : "https://github.com/alhassanaraouf/Valkey.app/releases/download/valkey-8.1.13/valkey-8.1.13-macos-universal.tar.gz",
+      "version" : "8.1.13"
+    },
+    {
+      "minimumMacOS" : "13.0",
       "published" : "2026-11-20",
       "sha256" : "fab804d996be27d57de54dcf156c0dd4b6c49abbdb68c9d94000536f45760a7e",
       "size" : 2468812,
