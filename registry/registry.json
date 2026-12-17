@@ -121,6 +121,14 @@
   "versions" : [
     {
       "minimumMacOS" : "13.0",
+      "published" : "2026-12-17",
+      "sha256" : "0ca22850b04ea35e38c86be0fba721029314e0c11d28320f20e2b83f39eed5d1",
+      "size" : 4089003,
+      "url" : "https://github.com/alhassanaraouf/Valkey.app/releases/download/valkey-9.2.2/valkey-9.2.2-macos-universal.tar.gz",
+      "version" : "9.2.2"
+    },
+    {
+      "minimumMacOS" : "13.0",
       "published" : "2026-11-20",
       "sha256" : "a70ddcfcafb45a27029d1ee6db27f0ac4d4631205756d2130f8e058ec0932b67",
       "size" : 4078095,
