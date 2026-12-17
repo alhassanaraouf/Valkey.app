@@ -257,6 +257,14 @@
     },
     {
       "minimumMacOS" : "13.0",
+      "published" : "2026-12-17",
+      "sha256" : "afd6c67b4820ce3e9d5e03cfbde51f979563f6733d6c35bddc87b2998c98f3d0",
+      "size" : 2248165,
+      "url" : "https://github.com/alhassanaraouf/Valkey.app/releases/download/valkey-7.2.17/valkey-7.2.17-macos-universal.tar.gz",
+      "version" : "7.2.17"
+    },
+    {
+      "minimumMacOS" : "13.0",
       "published" : "2026-11-20",
       "sha256" : "8ce0ddffdd33945e265eb2f2eada43a3b06f25d04d831da2c71f46885e8e3fe2",
       "size" : 2243612,
