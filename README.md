@@ -176,3 +176,7 @@ registry/scripts/check-registry.sh     # end-to-end check: signing, install, tam
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
+
+---
+
+Made by [Al-Hassan Abdel-Raouf](https://alhassan.raoufs.me/work/valkey-app). If Valkey.app is useful to you, a ⭐ on this repo helps other Mac developers find it.
