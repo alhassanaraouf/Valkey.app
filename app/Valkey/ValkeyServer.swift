@@ -73,6 +73,7 @@ final class ValkeyServer: ObservableObject, Identifiable {
     private var process: Process?
     private var restartPending = false
     private var pendingCrashRestart: DispatchWorkItem?
+    @Published private(set) var snapshotBusy = false
     private var crashes: [Date] = []
     private var onStopped: [() -> Void] = []
 
@@ -133,6 +134,10 @@ final class ValkeyServer: ObservableObject, Identifiable {
     }
 
     func start() {
+        guard !snapshotBusy else {
+            failure = "A snapshot operation is in progress. Try again when it finishes."
+            return
+        }
         pendingCrashRestart?.cancel()
         pendingCrashRestart = nil
         guard process == nil else { return }
@@ -312,19 +317,51 @@ final class ValkeyServer: ObservableObject, Identifiable {
         NSPasteboard.general.setString(connectionURL(for: user), forType: .string)
     }
 
-    struct Stats: Codable {
-        var memoryBytes = 0, clients = 0, ops = 0, keys = 0
-        var memory = ""
-        var hitRate: Int?   // percent; nil until there's been a lookup
+    func snippet(_ language: String, user: String?) throws -> String {
+        guard let template = Snippet(rawValue: language) else {
+            throw DeveloperError.invalid("Choose python, node or go.")
+        }
+        if let user, !config.accounts.contains(where: { $0.name == user }) {
+            throw DeveloperError.invalid("Unknown ACL user.")
+        }
+        return try template.code(port: config.port, username: user, authenticated: user != nil || config.password != nil)
     }
+
+    var snapshots: SnapshotStore {
+        SnapshotStore(directory: dataDir, serverID: id, version: config.version, modules: config.enabledModules)
+    }
+
+    func snapshot(_ name: String, restore: Bool = false) async throws -> String? {
+        func checkStopped() throws {
+            guard !isRunning, !isStopping, process == nil, !restartPending, pendingCrashRestart == nil,
+                  ServerStore.shared.server(id: id) === self else {
+                throw DeveloperError.invalid("Stop the server and wait for it to exit before taking or restoring snapshots.")
+            }
+            guard config.persistence != false else { throw DeveloperError.invalid("Persistence is disabled.") }
+        }
+        try checkStopped()
+        guard !snapshotBusy else { throw DeveloperError.invalid("Another snapshot operation is in progress.") }
+        snapshotBusy = true
+        defer { snapshotBusy = false }
+        let original = config, store = snapshots
+        let plan = try await Task.detached { try store.prepare(name, restore: restore) }.value
+        defer { plan.clean() }
+        try checkStopped()
+        guard config == original else { throw DeveloperError.invalid("Server settings changed. Retry.") }
+        try store.commit(plan)
+        return plan.backup
+    }
+
+    typealias Stats = InfoStats
 
     /// Numbers from INFO; nil if the server doesn't answer.
     func fetchStats() async -> Stats? {
+        guard isRunning, !isStopping, let expectedPID = pid else { return nil }
         let cli = binary("valkey-cli"), port = config.port, password = config.password
         return await Task.detached {
             let p = Process()
             p.executableURL = cli
-            p.arguments = ["-p", "\(port)", "INFO"]
+            p.arguments = ["-p", "\(port)", "-t", "2", "INFO"]
             if let password { p.environment = ["REDISCLI_AUTH": password] }
             let pipe = Pipe()
             p.standardOutput = pipe
@@ -332,19 +369,7 @@ final class ValkeyServer: ObservableObject, Identifiable {
             guard (try? p.run()) != nil else { return nil }
             let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             p.waitUntilExit()
-            var info: [String: String] = [:]
-            var keys = 0
-            for line in out.split(whereSeparator: \.isNewline) {
-                let kv = line.split(separator: ":", maxSplits: 1)
-                guard kv.count == 2 else { continue }
-                info[String(kv[0])] = String(kv[1])
-                if kv[0].hasPrefix("db"), let n = kv[1].split(separator: ",").first?.split(separator: "=").last { keys += Int(n) ?? 0 }
-            }
-            guard let mem = info["used_memory_human"] else { return nil }
-            let hits = Int(info["keyspace_hits"] ?? "") ?? 0, misses = Int(info["keyspace_misses"] ?? "") ?? 0
-            return Stats(memoryBytes: Int(info["used_memory"] ?? "") ?? 0, clients: Int(info["connected_clients"] ?? "") ?? 0,
-                         ops: Int(info["instantaneous_ops_per_sec"] ?? "") ?? 0, keys: keys, memory: mem,
-                         hitRate: hits + misses > 0 ? hits * 100 / (hits + misses) : nil)
+            return Stats.parse(out, expectedPID: expectedPID)
         }.value
     }
 }

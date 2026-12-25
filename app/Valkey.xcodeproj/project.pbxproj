@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		AA000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000011 /* AppDelegate.swift */; };
 		AA000002 /* ValkeyServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000012 /* ValkeyServer.swift */; };
+		DA000002 /* DeveloperTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA000012 /* DeveloperTools.swift */; };
 		AA000090 /* Secrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000091 /* Secrets.swift */; };
 		AA000003 /* StatusMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000013 /* StatusMenu.swift */; };
 		AA000004 /* ServerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000014 /* ServerSettingsView.swift */; };
@@ -32,6 +33,7 @@
 /* Begin PBXFileReference section */
 		AA000011 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		AA000012 /* ValkeyServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValkeyServer.swift; sourceTree = "<group>"; };
+		DA000012 /* DeveloperTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperTools.swift; sourceTree = "<group>"; };
 		AA000091 /* Secrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Secrets.swift; sourceTree = "<group>"; };
 		AA000013 /* StatusMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenu.swift; sourceTree = "<group>"; };
 		AA000014 /* ServerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSettingsView.swift; sourceTree = "<group>"; };
@@ -71,6 +73,7 @@
 				AA0000B4 /* CLIServer.swift */,
 				AA0000B6 /* ConfigRules.swift */,
 				AA000012 /* ValkeyServer.swift */,
+				DA000012 /* DeveloperTools.swift */,
 				AA000018 /* ServerStore.swift */,
 				AA0000A2 /* ArchiveSafety.swift */,
 				AA000019 /* VersionStore.swift */,
@@ -179,6 +182,7 @@
 				AA0000B2 /* CLIServer.swift in Sources */,
 				AA0000B5 /* ConfigRules.swift in Sources */,
 				AA000002 /* ValkeyServer.swift in Sources */,
+				DA000002 /* DeveloperTools.swift in Sources */,
 				AA000008 /* ServerStore.swift in Sources */,
 				AA0000A1 /* ArchiveSafety.swift in Sources */,
 				AA000009 /* VersionStore.swift in Sources */,

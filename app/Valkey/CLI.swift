@@ -169,6 +169,21 @@ enum CLI {
                 guard readLine()?.lowercased().hasPrefix("y") == true else { throw Failure(message: "Cancelled.") }
             }
             output(inv, try request(Invocation(command: "delete", args: [target.id])))
+        case "stats" where inv.options["--watch"] != nil:
+            let target = try server(inv.args[0])
+            let sample = Invocation(command: "stats", args: [target.id])
+            while true {
+                let reply = try request(sample)
+                if inv.json {
+                    let data = try JSONSerialization.data(withJSONObject: reply["result"] ?? [:], options: [.sortedKeys])
+                    print(String(decoding: data, as: UTF8.self))
+                } else {
+                    output(inv, reply)
+                    print()
+                }
+                fflush(stdout)
+                Thread.sleep(forTimeInterval: 3)
+            }
         case "logs":
             try logs(try server(inv.args[0]), lines: Int(inv.options["--lines"] ?? "50") ?? 50,
                      follow: inv.options["--follow"] != nil, filter: inv.options["--filter"] ?? "", json: inv.json)

@@ -10,3 +10,6 @@ swiftc -o "$out/cli-tests" Valkey/CLI.swift Valkey/CLICommands.swift Valkey/Conf
 # Exercise the real shared save transaction with suspended downloads and competing mutations.
 swiftc -o "$out/store-tests" Valkey/ServerStore.swift Valkey/ConfigRules.swift Tests/StoreCommitTests.swift
 "$out/store-tests"
+
+swiftc -o "$out/tools-tests" Valkey/DeveloperTools.swift Tests/DeveloperToolsTests.swift
+"$out/tools-tests"

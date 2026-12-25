@@ -63,6 +63,7 @@ extension CLI {
 
     // MARK: Arguments and options shared by several commands
 
+    private static let snapshotArg = Arg(name: "name", help: "Snapshot name: 1–64 ASCII letters, digits, underscores or hyphens, starting with a letter or digit.")
     private static let serverArg = Arg(name: "server", help: "The server's name, port or id (see `list`). Use the port or id if two servers share a name.")
     private static let userArg = Arg(name: "user", help: "ACL user name: no spaces, and not “default” (the default user's password is set with `set --password`).")
 
@@ -139,9 +140,24 @@ extension CLI {
              details: "With --json the result is {logFile, lines}; with -f --json each new line prints as a JSON string.",
              examples: [ex("logs cache", "The last 50 lines."), ex("logs cache -n 200 --filter error", "Errors among the last 200 matching lines."),
                         ex("logs cache -f", "Follow the log live.")]),
+        Spec(name: "snippet", group: "Servers", args: [serverArg, Arg(name: "language", help: "python, node or go.")],
+             options: [Option("--user", .text, "NAME", "Use this ACL account instead of the default user.")],
+             summary: "Print connection code. Passwords come from VALKEY_PASSWORD at runtime.",
+             examples: [ex("snippet cache python", "Connect with valkey-py."), ex("snippet cache node --user app --json", "Node code for app.")]),
+        Spec(name: "snapshot list", group: "Servers", args: [serverArg],
+             summary: "List named snapshots and pre-restore backups.",
+             examples: [ex("snapshot list cache --json", "List snapshot names.")]),
+        Spec(name: "snapshot create", group: "Servers", args: [serverArg, snapshotArg],
+             summary: "Save a stopped server's standard RDB and optional multipart AOF files.",
+             examples: [ex("snapshot create cache baseline", "Save a new snapshot.")]),
+        Spec(name: "snapshot restore", group: "Servers", args: [serverArg, snapshotArg],
+             options: [Option("--yes", short: "-y", .flag, "Required: confirm replacement of current data.")],
+             summary: "Back up and replace a stopped server's data, leaving it stopped.",
+             examples: [ex("snapshot restore cache baseline --yes", "Restore baseline and report the backup name.")]),
         Spec(name: "stats", group: "Servers", args: [serverArg],
+             options: [Option("--watch", .flag, "Repeat every three seconds until interrupted. With --json, emit one object per line.")],
              summary: "Live numbers from INFO: memory, ops/s, clients, keys and hit rate. The server must be running.",
-             examples: [ex("stats cache", "Current numbers."), ex("stats cache --json", "As JSON: memory, memoryBytes, ops, clients, keys, hitRate.")]),
+             examples: [ex("stats cache", "Current numbers."), ex("stats cache --watch --json", "Stream INFO metrics.")]),
         Spec(name: "url", group: "Servers", args: [serverArg],
              options: [Option("--user", .text, "NAME", "The URL for this ACL user instead of the default user."), showSecrets],
              summary: "Print the connection URL, e.g. valkey://127.0.0.1:6379.",
