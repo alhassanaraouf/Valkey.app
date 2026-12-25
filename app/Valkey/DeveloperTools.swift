@@ -96,6 +96,45 @@ struct SnapshotStore {
         let version: String
         let modules: [String]
         let hashes: [String: String]
+        var createdAt: Date?
+        var automatic: Bool?
+    }
+
+    struct Details: Encodable {
+        let name: String
+        let createdAt: String?
+        let automatic: Bool
+        let restoreProblem: String?
+    }
+
+    /// Check metadata only here. Restore still verifies every file before replacement.
+    func details() throws -> [Details] {
+        let entries = try names()
+        let current = Result { try layout() }
+        let formatter = ISO8601DateFormatter()
+        return entries.map { name in
+            let file = root.appendingPathComponent(name).appendingPathComponent("snapshot.json")
+            var date: Date?
+            var automatic = name.hasPrefix("before-") && UUID(uuidString: String(name.dropFirst(7))) != nil
+            var problem: String?
+            do {
+                try require(file, .typeRegular)
+                let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: file))
+                automatic = manifest.automatic ?? automatic
+                date = manifest.createdAt ?? (try? file.resourceValues(forKeys: [.creationDateKey]).creationDate)
+                if manifest.serverID != serverID {
+                    problem = "Created for a different server."
+                } else if manifest.version != version {
+                    problem = "Requires Valkey \(manifest.version)."
+                } else if manifest.modules != modules {
+                    problem = "Required modules: " + (manifest.modules.isEmpty ? "none" : manifest.modules.joined(separator: ", "))
+                } else if try current.get().contains("appendonlydir") != (manifest.hashes["appendonly.aof.manifest"] != nil) {
+                    problem = "The snapshot and server use different AOF settings."
+                }
+            } catch { problem = error.localizedDescription }
+            return Details(name: name, createdAt: date.map(formatter.string(from:)),
+                           automatic: automatic, restoreProblem: problem)
+        }.sorted { ($0.createdAt ?? "") > ($1.createdAt ?? "") }
     }
 
     private func require(_ url: URL, _ type: FileAttributeType) throws {
@@ -199,6 +238,10 @@ struct SnapshotStore {
     }
 
     func prepare(_ name: String, restore: Bool) throws -> Prepared {
+        try prepare(name, restore: restore, automatic: false)
+    }
+
+    private func prepare(_ name: String, restore: Bool, automatic: Bool) throws -> Prepared {
         guard valid(name) else { throw Failure.invalid("Use 1–64 letters, numbers, hyphens or underscores, starting with a letter or number.") }
         let items = try layout()
         if !fm.fileExists(atPath: root.path) {
@@ -213,7 +256,11 @@ struct SnapshotStore {
         if restore {
             let metadata = target.appendingPathComponent("snapshot.json")
             try require(metadata, .typeRegular)
-            guard try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: metadata)) == expected else {
+            var recorded = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: metadata))
+            // Creation metadata isn't part of the persisted data fingerprint.
+            recorded.createdAt = nil
+            recorded.automatic = nil
+            guard recorded == expected else {
                 throw Failure.invalid("Snapshot damaged or incompatible with this server, version, modules or persistence mode.")
             }
         }
@@ -224,10 +271,13 @@ struct SnapshotStore {
                 try fm.copyItem(at: source.appendingPathComponent(item), to: stage.appendingPathComponent(item))
             }
             guard try inspect(stage, items: items) == expected else { throw Failure.invalid("Snapshot verification failed.") }
-            try JSONEncoder().encode(expected).write(to: stage.appendingPathComponent("snapshot.json"))
+            var manifest = expected
+            manifest.createdAt = Date()
+            manifest.automatic = automatic
+            try JSONEncoder().encode(manifest).write(to: stage.appendingPathComponent("snapshot.json"))
             let backup = restore ? "before-\(UUID())" : nil
             if let backup {
-                let copy = try prepare(backup, restore: false)
+                let copy = try prepare(backup, restore: false, automatic: true)
                 defer { copy.clean() }
                 try commit(copy)
             }

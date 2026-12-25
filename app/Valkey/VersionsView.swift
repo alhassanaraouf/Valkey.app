@@ -78,7 +78,7 @@ struct VersionsView: View {
             } else if isInstalled {
                 Button("Remove") { versions.remove(module) }
                     .disabled(!users.isEmpty)
-                    .help(users.isEmpty ? "Delete this module build" : "In use by a server")
+                    .help(users.isEmpty ? "Delete this module build" : "Used by \(users.joined(separator: ", "))")
             } else {
                 Button("Install") {
                     Task {
@@ -118,7 +118,7 @@ struct VersionsView: View {
             } else if isInstalled {
                 Button("Remove") { versions.remove(version) }
                     .disabled(!users.isEmpty)
-                    .help(users.isEmpty ? "Delete this version" : "In use by a server")
+                    .help(users.isEmpty ? "Delete this version" : "Used by \(users.joined(separator: ", "))")
             } else if let entry {
                 Button("Install") {
                     Task {

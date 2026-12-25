@@ -301,20 +301,15 @@ final class ValkeyServer: ObservableObject, Identifiable {
         NSWorkspace.shared.open(dataDir)
     }
 
-    /// valkey://[user:password@]127.0.0.1:port, for the default user or one of the ACL users.
-    func connectionURL(for user: Config.User? = nil) -> String {
-        let name = user?.name ?? "", password = user?.password ?? config.password
-        let allowed = CharacterSet.urlUserAllowed.subtracting(CharacterSet(charactersIn: ":@/"))
-        let auth = password.map {
-            "\(name.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""):"
-                + "\($0.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")@"
-        } ?? ""
-        return "valkey://\(auth)127.0.0.1:\(config.port)"
+    /// Use the same scheme for the clipboard and CLI, including redacted URLs.
+    func connectionURL(for user: Config.User? = nil, includePassword: Bool = false) -> String {
+        ConnectionScheme.current().url(port: config.port, name: user?.name ?? "",
+                                       password: includePassword ? (user?.password ?? config.password) : nil)
     }
 
-    func copyConnectionURL(for user: Config.User? = nil) {
+    func copyConnectionURL(for user: Config.User? = nil, includePassword: Bool = false) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(connectionURL(for: user), forType: .string)
+        NSPasteboard.general.setString(connectionURL(for: user, includePassword: includePassword), forType: .string)
     }
 
     func snippet(_ language: String, user: String?) throws -> String {

@@ -1,5 +1,23 @@
 import Foundation
 
+enum ConnectionScheme: String, CaseIterable {
+    case valkey, redis
+    static let key = "urlScheme"
+
+    static func current(in defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .valkey
+    }
+
+    func url(port: Int, name: String, password: String?) -> String {
+        let allowed = CharacterSet.urlUserAllowed.subtracting(CharacterSet(charactersIn: ":@/"))
+        let username = name.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let auth = password.map {
+            "\(username):\($0.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")@"
+        } ?? (username.isEmpty ? "" : "\(username)@")
+        return "\(rawValue)://\(auth)127.0.0.1:\(port)"
+    }
+}
+
 /// Server-setting rules shared by Server Settings and `valkey-app set`/`create`, so both accept the
 /// same values. Foundation-only so Tests/CLITests.swift can compile it standalone.
 enum ConfigRules {

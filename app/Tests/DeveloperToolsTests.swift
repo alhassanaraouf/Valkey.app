@@ -52,6 +52,8 @@ struct DeveloperToolsTests {
         try write(base, "REDIS0011-base")
         try write("appendonlydir/appendonly.aof.manifest", "file appendonly.aof.1.base.rdb seq 1 type b\n")
         rejects { _ = try apply("original", restore: true) }
+        let mismatched = try store.details()
+        precondition(mismatched.first?.restoreProblem?.contains("AOF") == true)
         _ = try apply("both")
         try write("dump.rdb", "REDIS0011-current")
         try write(base, "REDIS0011-new")
@@ -62,6 +64,10 @@ struct DeveloperToolsTests {
         precondition((try? String(contentsOf: file("dump.rdb"), encoding: .utf8)) == "REDIS0011-current")
         let backup = try apply("both", restore: true)!
         precondition((try? store.names())?.contains(backup) == true)
+        let details = try store.details()
+        precondition(details.contains { $0.name == backup && $0.automatic && $0.createdAt != nil && $0.restoreProblem == nil })
+        precondition(details.contains { $0.name == "both" && !$0.automatic })
+        _ = try JSONEncoder().encode(details)
         precondition((try? String(contentsOf: file(base), encoding: .utf8)) == "REDIS0011-base")
         _ = try apply(backup, restore: true)
         precondition((try? String(contentsOf: file(base), encoding: .utf8)) == "REDIS0011-new")

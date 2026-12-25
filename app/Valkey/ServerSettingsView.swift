@@ -108,6 +108,10 @@ struct ServerSettingsView: View {
                     ForEach(ConfigRules.evictionPolicies, id: \.self) { Text($0).tag($0) }
                 }
                 .disabled(config.maxMemory == nil)
+                if config.maxMemory == nil {
+                    Text("Set a memory limit to choose an eviction policy.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 LabeledContent("Users") {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach($config.accounts) { $user in

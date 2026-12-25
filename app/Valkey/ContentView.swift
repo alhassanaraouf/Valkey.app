@@ -76,7 +76,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { server in
-            Text("The server will be stopped. Its data directory is kept at \(server.config.dataDirectory).")
+            Text("This stops the server and removes its settings and saved passwords. Data and snapshots stay at \(server.config.dataDirectory).")
         }
     }
 }
@@ -119,7 +119,45 @@ private struct ServerDetailView: View {
     @State private var history: [ValkeyServer.Stats] = []
     @State private var logFilter = ""
     @State private var visible = false
-    @State private var showingTools = false
+    @State private var showingSnippets = false
+    @State private var showingSnapshots = false
+
+    private func actions(compact: Bool) -> some View {
+        HStack {
+            if !compact {
+                Button("Server Settings…", action: openSettings)
+                connectButton
+                CopyURLButton(server: server)
+            }
+            Menu("Tools") {
+                if compact {
+                    Button("Server Settings…", action: openSettings)
+                    connectButton
+                    CopyURLButton(server: server)
+                    Divider()
+                }
+                Button("Connection Snippets…") { showingSnippets = true }
+                Button("Snapshots…") { showingSnapshots = true }
+                Divider()
+                Button("Edit valkey.conf") { server.openConfig() }
+                Button("Show Data Folder in Finder") { server.showDataDir() }
+            }
+            .help("Developer tools and server files")
+            Spacer()
+            if server.isRunning {
+                Button("Stop") { server.stop() }.disabled(server.isStopping)
+            }
+            Button(server.isRunning ? "Restart" : "Start") { server.isRunning ? server.restart() : server.start() }
+                .disabled(server.isStopping || server.snapshotBusy)
+        }
+        .controlSize(.large)
+    }
+
+    private var connectButton: some View {
+        Button("Connect…") { server.openCLI() }
+            .disabled(!server.isRunning || server.isStopping)
+            .help(server.isRunning ? "Open valkey-cli in your selected terminal" : "Start the server to connect")
+    }
 
     private var shownLog: String {
         guard !logFilter.isEmpty else { return server.log }
@@ -154,25 +192,10 @@ private struct ServerDetailView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
             }
 
-            HStack {
-                Button("Server Settings…", action: openSettings)
-                Button("Connect…") { server.openCLI() }
-                    .disabled(!server.isRunning || server.isStopping)
-                    .help("Open valkey-cli in Terminal")
-                CopyURLButton(server: server)
-                Menu("Tools") {
-                    Button("Connection Snippets & Snapshots…") { showingTools = true }
-                    Divider()
-                    Button("Edit valkey.conf") { server.openConfig() }
-                    Button("Show in Finder") { server.showDataDir() }
-                }
-                .help("Developer tools and server files")
-                Spacer()
-                Button("Stop") { server.stop() }.disabled(!server.isRunning || server.isStopping)
-                Button(server.isRunning ? "Restart" : "Start") { server.isRunning ? server.restart() : server.start() }
-                    .disabled(server.isStopping || server.snapshotBusy)
+            ViewThatFits(in: .horizontal) {
+                actions(compact: false)
+                actions(compact: true)
             }
-            .controlSize(.large)
             .padding(.top, 20)
 
             if let latest = history.last {
@@ -184,7 +207,17 @@ private struct ServerDetailView: View {
             HStack {
                 Text("Log").font(.headline)
                 Spacer()
-                TextField("Filter", text: $logFilter).textFieldStyle(.roundedBorder).frame(width: 160)
+                HStack(spacing: 4) {
+                    TextField("Filter log", text: $logFilter).textFieldStyle(.plain)
+                    if !logFilter.isEmpty {
+                        Button { logFilter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear log filter")
+                            .help("Clear log filter")
+                    }
+                }
+                .padding(5).frame(width: 160)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                 Button("Open Log File") { NSWorkspace.shared.open(server.logURL) }
                     .buttonStyle(.link)
                     .disabled(!FileManager.default.fileExists(atPath: server.logURL.path))
@@ -194,7 +227,8 @@ private struct ServerDetailView: View {
         }
         .padding(24)
         .background(WindowVisibility(visible: $visible))
-        .sheet(isPresented: $showingTools) { DeveloperToolsView(server: server) }
+        .sheet(isPresented: $showingSnippets) { SnippetsView(server: server) }
+        .sheet(isPresented: $showingSnapshots) { SnapshotsView(server: server) }
         .task(id: visible && !server.isStopping && server.isRunning ? server.pid : nil) {
             history = []
             guard visible, let pid = server.pid else { return }
@@ -240,19 +274,17 @@ private struct WindowVisibility: NSViewRepresentable {
     func updateNSView(_ view: Probe, context: Context) {}
 }
 
-private struct DeveloperToolsView: View {
+private struct SnapshotsView: View {
     @ObservedObject var server: ValkeyServer
     @Environment(\.dismiss) private var dismiss
-    @State private var language = Snippet.python
-    @State private var account: UUID?
-    @State private var names: [String] = []
+    @State private var snapshots: [SnapshotStore.Details] = []
     @State private var name = ""
     @State private var restore: String?
     @State private var message = ""
 
     private func reload() {
-        do { names = try server.snapshots.names() }
-        catch { names = []; message = error.localizedDescription }
+        do { snapshots = try server.snapshots.details() }
+        catch { snapshots = []; message = error.localizedDescription }
     }
 
     private func run(_ target: String, restoring: Bool) {
@@ -268,56 +300,117 @@ private struct DeveloperToolsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Connection Snippets").font(.headline)
+            Text("Snapshots · \(server.config.name)").font(.title2.bold())
+            Group {
+                if server.config.persistence == false {
+                    Text("Enable persistence in Server Settings to use snapshots.")
+                } else if server.isRunning || server.isStopping {
+                    Text("Stop the server before creating or restoring a snapshot.")
+                } else {
+                    Text("Restoring a snapshot first backs up your current data.")
+                }
+            }.foregroundStyle(.secondary)
+            snapshotControls
+        }
+        .frame(width: 540).padding(20)
+        .interactiveDismissDisabled(server.snapshotBusy)
+    }
+}
+
+private struct SnippetsView: View {
+    @ObservedObject var server: ValkeyServer
+    @Environment(\.dismiss) private var dismiss
+    @State private var language = Snippet.python
+    @State private var account: UUID?
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Connection Snippets · \(server.config.name)").font(.title2.bold())
             HStack {
                 Picker("Language", selection: $language) {
-                    ForEach(Snippet.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                    ForEach(Snippet.allCases, id: \.self) {
+                        Text($0.rawValue == "node" ? "Node.js" : $0.rawValue.capitalized).tag($0)
+                    }
                 }
-                Picker("User", selection: $account) {
-                    Text("Default").tag(UUID?.none)
-                    ForEach(server.config.accounts) { Text($0.name).tag(Optional($0.id)) }
+                if !server.config.accounts.isEmpty {
+                    Picker("User", selection: $account) {
+                        Text("Default").tag(UUID?.none)
+                        ForEach(server.config.accounts) { Text($0.name).tag(Optional($0.id)) }
+                    }
                 }
             }
             let user = server.config.accounts.first { $0.id == account }
             if let code = try? server.snippet(language.rawValue, user: user?.name) {
                 ScrollView([.horizontal, .vertical]) {
                     Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                }.frame(height: 135)
-                HStack {
-                    Button("Copy Snippet") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(code, forType: .string)
-                    }
-                    if user != nil || server.config.password != nil {
-                        Text("Set VALKEY_PASSWORD in your environment.").foregroundStyle(.secondary)
-                    }
+                        .padding(10)
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: 230)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .onChange(of: code) { _ in copied = false }
+                if user != nil || server.config.password != nil {
+                    Text("Set VALKEY_PASSWORD in your environment.").foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button(copied ? "Copied" : "Copy Snippet") {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(code, forType: .string)
+                    }
+                    Spacer()
+                    Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+            } else {
+                Text("Couldn’t create a snippet for this user.")
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Divider()
-            Text("Snapshots · \(server.config.name)").font(.headline)
-            Text("Stop the server before creating or restoring a snapshot.").foregroundStyle(.secondary)
+        }.frame(width: 540).padding(20)
+    }
+}
+
+private extension SnapshotsView {
+    var snapshotControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 TextField("Snapshot name", text: $name)
                 Button("Create") { run(name, restoring: false) }.disabled(name.isEmpty)
                 if server.snapshotBusy { ProgressView().controlSize(.small) }
-            }.disabled(server.isRunning || server.snapshotBusy || server.config.persistence == false)
-            List(names, id: \.self) { item in
+            }.disabled(server.isRunning || server.isStopping || server.snapshotBusy || server.config.persistence == false)
+            List(snapshots, id: \.name) { item in
                 HStack {
-                    Text(item)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.name).textSelection(.enabled)
+                        HStack {
+                            Text(item.automatic ? "Automatic backup" : "Snapshot")
+                            if let stamp = item.createdAt, let date = try? Date(stamp, strategy: .iso8601) {
+                                Text(date.formatted(date: .abbreviated, time: .standard))
+                            }
+                        }.font(.caption).foregroundStyle(.secondary)
+                        if !server.isRunning, !server.isStopping, let problem = item.restoreProblem {
+                            Text(problem).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     Spacer()
-                    Button("Restore…") { restore = item }
-                        .disabled(server.isRunning || server.snapshotBusy || server.config.persistence == false)
+                    Button("Restore…") { restore = item.name }
+                        .disabled(item.restoreProblem != nil || server.isRunning || server.isStopping || server.snapshotBusy || server.config.persistence == false)
                 }
-            }.frame(height: 115)
+            }.frame(height: 210)
+                .overlay {
+                    if snapshots.isEmpty { Text("No snapshots yet").foregroundStyle(.secondary) }
+                }
             HStack {
                 Text(message).textSelection(.enabled)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                    .disabled(server.snapshotBusy)
             }
         }
-        .frame(width: 540).padding(20)
         .onAppear { reload() }
         .onChange(of: server.snapshotBusy) { if !$0 { reload() } }
+        .onChange(of: server.isRunning) { _ in reload() }
+        .onChange(of: server.isStopping) { _ in reload() }
+        .onChange(of: server.config) { _ in reload() }
         .alert("Replace current data?", isPresented: Binding(
             get: { restore != nil }, set: { if !$0 { restore = nil } }
         ), presenting: restore) { target in
