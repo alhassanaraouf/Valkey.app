@@ -58,7 +58,14 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
           rm "$RUNNER_TEMP/signing.p12"
           echo "SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
-          echo "SIGN_IDENTITY=Valkey.app Self-Signed" >> "$GITHUB_ENV"
+          # codesign can skip untrusted self-signed identities during name lookup.
+          # Select the existing release certificate by its codesign identity hash.
+          IDENTITY=7D0845C867497EBE56A3F77C99EDEE70B0F71BE1
+          security find-identity -p codesigning "$KC" | grep -F "$IDENTITY" >/dev/null || {
+            echo "Expected Valkey.app signing identity missing from imported keychain"; exit 1;
+          }
+          security list-keychains -d user -s "$KC" "$HOME/Library/Keychains/login.keychain-db"
+          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
       - name: Build DMG and zip
         run: app/scripts/create-dmg.sh
