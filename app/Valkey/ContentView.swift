@@ -41,6 +41,7 @@ struct ContentView: View {
                 ServerDetailView(server: server) {
                     sheet = SheetRequest(config: server.config, isNew: false)
                 }
+                .id(server.id)
             } else if store.servers.isEmpty {
                 VStack(spacing: 12) {
                     Text("No servers yet").font(.title2)
@@ -117,6 +118,8 @@ private struct ServerDetailView: View {
     let openSettings: () -> Void
     @State private var history: [ValkeyServer.Stats] = []
     @State private var logFilter = ""
+    @State private var visible = false
+    @State private var showingTools = false
 
     private var shownLog: String {
         guard !logFilter.isEmpty else { return server.log }
@@ -157,15 +160,17 @@ private struct ServerDetailView: View {
                     .disabled(!server.isRunning || server.isStopping)
                     .help("Open valkey-cli in Terminal")
                 CopyURLButton(server: server)
-                Menu("Files") {
+                Menu("Tools") {
+                    Button("Connection Snippets & Snapshots…") { showingTools = true }
+                    Divider()
                     Button("Edit valkey.conf") { server.openConfig() }
                     Button("Show in Finder") { server.showDataDir() }
                 }
-                .help("Config changes apply when the server restarts")
+                .help("Developer tools and server files")
                 Spacer()
                 Button("Stop") { server.stop() }.disabled(!server.isRunning || server.isStopping)
                 Button(server.isRunning ? "Restart" : "Start") { server.isRunning ? server.restart() : server.start() }
-                    .disabled(server.isStopping)
+                    .disabled(server.isStopping || server.snapshotBusy)
             }
             .controlSize(.large)
             .padding(.top, 20)
@@ -188,13 +193,138 @@ private struct ServerDetailView: View {
             LogView(text: shownLog, placeholder: logFilter.isEmpty ? "No log output yet." : "No matching lines.")
         }
         .padding(24)
-        .task(id: server.isRunning) {
+        .background(WindowVisibility(visible: $visible))
+        .sheet(isPresented: $showingTools) { DeveloperToolsView(server: server) }
+        .task(id: visible && !server.isStopping && server.isRunning ? server.pid : nil) {
             history = []
-            while server.isRunning && !Task.isCancelled {
-                if let s = await server.fetchStats() { history = Array((history + [s]).suffix(60)) }
+            guard visible, let pid = server.pid else { return }
+            while !Task.isCancelled && server.isRunning && !server.isStopping && server.pid == pid {
+                let sample = await server.fetchStats()
+                guard !Task.isCancelled, server.pid == pid else { return }
+                history = sample.map { Array((history + [$0]).suffix(60)) } ?? []
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
-            history = []
+        }
+    }
+}
+
+/// A retained SwiftUI window can stay mounted while minimized or fully covered.
+private struct WindowVisibility: NSViewRepresentable {
+    @Binding var visible: Bool
+
+    final class Probe: NSView {
+        var report: (Bool) -> Void = { _ in }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+            if let window {
+                center.addObserver(self, selector: #selector(updateVisibility),
+                                   name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            }
+            updateVisibility()
+        }
+        @objc private func updateVisibility() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                report(window?.occlusionState.contains(.visible) == true)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let view = Probe()
+        view.report = { visible = $0 }
+        return view
+    }
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
+private struct DeveloperToolsView: View {
+    @ObservedObject var server: ValkeyServer
+    @Environment(\.dismiss) private var dismiss
+    @State private var language = Snippet.python
+    @State private var account: UUID?
+    @State private var names: [String] = []
+    @State private var name = ""
+    @State private var restore: String?
+    @State private var message = ""
+
+    private func reload() {
+        do { names = try server.snapshots.names() }
+        catch { names = []; message = error.localizedDescription }
+    }
+
+    private func run(_ target: String, restoring: Bool) {
+        Task {
+            do {
+                let backup = try await server.snapshot(target, restore: restoring)
+                message = backup.map { "Restored. Previous data saved as \($0)." } ?? "Created \(target)."
+                name = ""
+            } catch { message = error.localizedDescription }
+            reload()
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Connection Snippets").font(.headline)
+            HStack {
+                Picker("Language", selection: $language) {
+                    ForEach(Snippet.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                }
+                Picker("User", selection: $account) {
+                    Text("Default").tag(UUID?.none)
+                    ForEach(server.config.accounts) { Text($0.name).tag(Optional($0.id)) }
+                }
+            }
+            let user = server.config.accounts.first { $0.id == account }
+            if let code = try? server.snippet(language.rawValue, user: user?.name) {
+                ScrollView([.horizontal, .vertical]) {
+                    Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                }.frame(height: 135)
+                HStack {
+                    Button("Copy Snippet") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(code, forType: .string)
+                    }
+                    if user != nil || server.config.password != nil {
+                        Text("Set VALKEY_PASSWORD in your environment.").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Divider()
+            Text("Snapshots · \(server.config.name)").font(.headline)
+            Text("Stop the server before creating or restoring a snapshot.").foregroundStyle(.secondary)
+            HStack {
+                TextField("Snapshot name", text: $name)
+                Button("Create") { run(name, restoring: false) }.disabled(name.isEmpty)
+                if server.snapshotBusy { ProgressView().controlSize(.small) }
+            }.disabled(server.isRunning || server.snapshotBusy || server.config.persistence == false)
+            List(names, id: \.self) { item in
+                HStack {
+                    Text(item)
+                    Spacer()
+                    Button("Restore…") { restore = item }
+                        .disabled(server.isRunning || server.snapshotBusy || server.config.persistence == false)
+                }
+            }.frame(height: 115)
+            HStack {
+                Text(message).textSelection(.enabled)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .frame(width: 540).padding(20)
+        .onAppear { reload() }
+        .onChange(of: server.snapshotBusy) { if !$0 { reload() } }
+        .alert("Replace current data?", isPresented: Binding(
+            get: { restore != nil }, set: { if !$0 { restore = nil } }
+        ), presenting: restore) { target in
+            Button("Restore", role: .destructive) { run(target, restoring: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in
+            Text("Back up the current data for \(server.config.name), then replace it with \(target). The server will remain stopped.")
         }
     }
 }
@@ -233,9 +363,9 @@ private struct StatsView: View {
         HStack(spacing: 10) {
             tile("Memory", latest.memory, history.map(\.memoryBytes))
             tile("Ops/s", "\(latest.ops)", history.map(\.ops))
-            tile("Clients", "\(latest.clients)")
+            tile("Clients", "\(latest.clients)", history.map(\.clients))
             tile("Keys", "\(latest.keys)")
-            tile("Hit rate", latest.hitRate.map { "\($0)%" } ?? "—")
+            tile("Hit rate", latest.hitRate.map { "\($0)%" } ?? "—", history.compactMap(\.hitRate))
         }
     }
 

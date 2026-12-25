@@ -139,6 +139,23 @@ enum CLIServer {
             if secrets || !hasPassword { let url = server.connectionURL(for: user); return ok(["url": url], url) }
             let url = server.connectionURL(for: .init(name: user?.name ?? "", password: "****"))
             return ok(["url": url], url, note: "The password is hidden; add --show-secrets to include it.")
+        case "snippet":
+            let code = try found(arg(0)).snippet(arg(1), user: o["--user"])
+            return ok(["language": arg(1), "code": code], code)
+        case "snapshot list":
+            let names = try found(arg(0)).snapshots.names()
+            return ok(names, names.isEmpty ? "No snapshots." : names.joined(separator: "\n"))
+        case "snapshot create", "snapshot restore":
+            let server = try found(arg(0)), name = arg(1), restore = inv.command == "snapshot restore"
+            guard !restore || o["--yes"] != nil else {
+                throw CLI.Failure(message: "Pass --yes to confirm replacing current data.", code: CLI.Failure.usage)
+            }
+            return job {
+                if let backup = try await server.snapshot(name, restore: restore) {
+                    return ok(["name": name, "backup": backup], "Restored \(name). Previous data saved as \(backup).")
+                }
+                return ok(["name": name], "Created \(name).")
+            }
         case "stats":
             let server = try found(arg(0))
             guard server.isRunning else { throw CLI.Failure(message: "“\(server.config.name)” isn't running.") }

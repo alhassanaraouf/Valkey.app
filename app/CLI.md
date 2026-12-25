@@ -51,7 +51,7 @@ Tests: `scripts/test-cli.sh`; they check that every command and option is docume
 - Confirmation prompts go to stderr, keeping `--json` stdout clean even when stdin is a terminal.
 - Log tails scan backward in chunks, stopping after enough matching lines; memory depends on the
   requested output and the longest scanned line, rather than the entire log.
-- Long operations (downloads, `stats`) run as jobs in the app. The CLI waits for them to finish.
+- Long operations (downloads, snapshot copies, `stats`) run as jobs in the app. The CLI waits for them to finish.
 - `start` / `restart` wait until the port accepts connections, and `stop` waits until the process has
   exited. Each fails with the server's error. `set` and `user …` wait the same way when the change
   restarts a running server, so the result shows it `running` again.
@@ -66,6 +66,22 @@ Tests: `scripts/test-cli.sh`; they check that every command and option is docume
 version?}]`), `dataDirectory`, `configFile`, `logFile`.
 
 **Stats** (`stats`): `memory` (human), `memoryBytes`, `ops` (per second), `clients`, `keys`, `hitRate` (percent).
+Hit rate is omitted until there has been a lookup. The detail view collects up to 60 samples while visible. Use `valkey-app stats cache --watch --json` to stream one object per line every three seconds until interrupted or the server stops.
+
+**Connection snippets**: `valkey-app snippet cache python` prints code for valkey-py. Use `node` for the redis package or `go` for go-redis/v9. The host is loopback and the port comes from server settings. Add `--user app` for a configured ACL account. When authentication is needed, set `VALKEY_PASSWORD` in the program's environment. Snippets never include passwords. `--json` returns `{language, code}`.
+
+**Snapshots**: stop the server first. For example:
+
+```sh
+valkey-app stop cache
+valkey-app snapshot create cache baseline --json
+valkey-app snapshot list cache --json
+valkey-app snapshot restore cache baseline --yes --json
+```
+
+Create returns `{name}` and never overwrites an existing snapshot. List returns an array of names. Restore requires `--yes`, verifies file hashes, saves the previous data as a new snapshot and returns `{name, backup}`. The server stays stopped. To undo, restore the returned backup name with `--yes`. If the AOF exchange fails the app swaps the old RDB back. If rollback itself fails, recover from the reported backup before starting.
+
+Snapshots live in `.valkey-snapshots` inside the data directory and contain database data, not app settings, logs or Keychain credentials. Protect them like the database. Use the same server, version, modules and persistence layout. Supported layouts are a saved `dump.rdb` with an explicit save schedule, with or without the standard multipart `appendonlydir` (RDB base and incremental AOF files). Disabled persistence, missing files, nonstandard paths, includes and unrecognised configuration directives are rejected. Do not edit data or run an external server in the directory during a snapshot operation.
 
 **Version** (`versions …`): `version`, `installed`, `available`, `published`, `size`, `usedBy` (server names),
 `installing` (0–1 while downloading).
@@ -100,10 +116,12 @@ with a reason (see AGENTS.md).
 | **Server Settings…** | `show <server>`, `set <server> …` |
 | **Connect…** (valkey-cli in the chosen terminal) | `connect <server>`; `cli <server> [args]` runs it in the current shell |
 | **Copy URL** (default user, or a menu per ACL user) | `url <server> [--user NAME] [--show-secrets]` |
-| **Files › Edit valkey.conf** | `open <server> config`; path is `configFile` in `show` |
-| **Files › Show in Finder** | `open <server> data`; path is `dataDirectory` in `show` |
+| **Tools › Edit valkey.conf** | `open <server> config`; path is `configFile` in `show` |
+| **Tools › Show in Finder** | `open <server> data`; path is `dataDirectory` in `show` |
+| **Tools › Connection Snippets** | `snippet <server> <language> [--user NAME]` |
+| **Tools › Snapshots** | `snapshot list <server>`, `snapshot create <server> <name>`, `snapshot restore <server> <name> --yes` |
 | **Start** / **Stop** / **Restart** | `start` / `stop` / `restart <server>` |
-| Stats tiles: memory, ops/s, clients, keys, hit rate | `stats <server>` |
+| Stats tiles: memory, ops/s, clients, keys, hit rate | `stats <server> [--watch]` |
 | Log view, live | `logs <server> [-n N]`, `logs <server> -f` |
 | Log **Filter** field | `logs <server> --filter TEXT` |
 | **Open Log File** | `open <server> log`; path is `logFile` in `show` |

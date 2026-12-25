@@ -106,6 +106,19 @@ won't load without it.
   startup must finish within 10s (an incompatible module can hang), module commands must work, and
   module data must survive a restart — before anything is uploaded.
 
+### Tracking upstream releases
+
+[Check upstream releases](.github/workflows/check-releases.yml) runs daily at 06:17 UTC or manually
+from Actions against the default branch. It updates one bot issue with upstream links and manual publish
+workflows, closes it when caught up and reopens it for new gaps. It never publishes or needs signing keys.
+
+For Valkey, it checks every stable patch from the first packaged version on each registered minor line
+and every release on newer lines. For JSON, Bloom and Search it checks versions newer than each module's
+highest packaged version, counting build variants once. Drafts, prereleases and non-release tags are ignored.
+
+Run `python3 registry/scripts/check_releases.py` with authenticated GitHub CLI for a read-only preview.
+Run `python3 -B registry/scripts/test_check_releases.py` for offline tests.
+
 ### Publishing a Valkey version
 
 Run the **Publish Valkey version** workflow (Actions → Run workflow) with e.g. `9.1.3`. It:

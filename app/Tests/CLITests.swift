@@ -37,7 +37,16 @@ check("set settings", parsed(["set", "cache", "--max-memory", "256mb", "--auto-s
 check("bad bool", code { try CLI.parse(["set", "cache", "--persistence", "maybe"]) } == CLI.Failure.usage)
 check("logs short flags", parsed(["logs", "6379", "-f", "-n", "5", "--filter", "ready"])
       == CLI.Invocation(command: "logs", args: ["6379"], options: ["--follow": "", "--lines": "5", "--filter": "ready"]))
+check("stats watch", parsed(["stats", "cache", "--watch", "--json"]) ==
+      CLI.Invocation(command: "stats", args: ["cache"], options: ["--watch": ""], json: true))
 check("delete -y", parsed(["delete", "x", "-y"])?.options["--yes"] != nil)
+check("snippet json", parsed(["snippet", "cache", "go", "--user", "api", "--json"]) ==
+      CLI.Invocation(command: "snippet", args: ["cache", "go"], options: ["--user": "api"], json: true))
+check("no snippet secrets", parsed(["snippet", "cache", "go", "--show-secrets"]) == nil)
+check("restore confirmation", parsed(["snapshot", "restore", "x", "base", "-y", "--json"]) ==
+      CLI.Invocation(command: "snapshot restore", args: ["x", "base"], options: ["--yes": ""], json: true))
+check("snapshot missing name", parsed(["snapshot", "create", "cache"]) == nil)
+check("snapshot list", parsed(["snapshot", "list", "cache", "--json"])?.json == true)
 check("subcommand", parsed(["versions", "install", "9.1.2"]) == CLI.Invocation(command: "versions install", args: ["9.1.2"]))
 check("group alone is a list", parsed(["modules", "--valkey", "9.1"]) == CLI.Invocation(command: "modules", options: ["--valkey": "9.1"]))
 check("user add", parsed(["user", "add", "cache", "app", "--password", "-", "--read-only", "on"])
