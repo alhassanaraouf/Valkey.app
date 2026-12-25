@@ -136,14 +136,29 @@ enum CLIServer {
                 if user == nil { throw CLI.Failure(message: "“\(server.config.name)” has no user named “\(name)”.", code: CLI.Failure.notFound) }
             }
             let hasPassword = user != nil || server.config.password != nil
-            if secrets || !hasPassword { let url = server.connectionURL(for: user); return ok(["url": url], url) }
-            let url = server.connectionURL(for: .init(name: user?.name ?? "", password: "****"))
+            if o["--omit-password"] != nil && secrets {
+                throw CLI.Failure(message: "Choose either --omit-password or --show-secrets.")
+            }
+            if secrets || !hasPassword || o["--omit-password"] != nil {
+                let url = server.connectionURL(for: user, includePassword: secrets)
+                return ok(["url": url], url)
+            }
+            let url = server.connectionURL(for: .init(name: user?.name ?? "", password: "****"), includePassword: true)
             return ok(["url": url], url, note: "The password is hidden; add --show-secrets to include it.")
         case "snippet":
             let code = try found(arg(0)).snippet(arg(1), user: o["--user"])
             return ok(["language": arg(1), "code": code], code)
         case "snapshot list":
-            let names = try found(arg(0)).snapshots.names()
+            let snapshots = try found(arg(0)).snapshots
+            if o["--details"] != nil {
+                let rows = try snapshots.details()
+                let lines = rows.map { row in
+                    [row.name, row.createdAt ?? "Unknown date", row.automatic ? "Automatic backup" : "Snapshot",
+                     row.restoreProblem ?? ""].joined(separator: "\t")
+                }
+                return ok(rows, rows.isEmpty ? "No snapshots." : lines.joined(separator: "\n"))
+            }
+            let names = try snapshots.names()
             return ok(names, names.isEmpty ? "No snapshots." : names.joined(separator: "\n"))
         case "snapshot create", "snapshot restore":
             let server = try found(arg(0)), name = arg(1), restore = inv.command == "snapshot restore"
@@ -266,6 +281,10 @@ enum CLIServer {
         case "app":
             return ok(appInfo())
         case "app set":
+            let scheme = o["--url-scheme"].flatMap(ConnectionScheme.init(rawValue:))
+            if o["--url-scheme"] != nil, scheme == nil {
+                throw CLI.Failure(message: "--url-scheme must be valkey or redis.")
+            }
             if let v = o["--menu-bar"].flatMap(ConfigRules.bool) { UserDefaults.standard.set(v, forKey: SettingsKey.showMenuBarExtra) }
             if let id = o["--terminal"] {
                 let ids = TerminalApps.installed.compactMap { Bundle(url: $0)?.bundleIdentifier }
@@ -274,6 +293,7 @@ enum CLIServer {
             }
             if let v = o["--auto-update"].flatMap(ConfigRules.bool) { Updater.shared.automaticallyChecksForUpdates = v }
             if let v = o["--open-at-login"].flatMap(ConfigRules.bool) { try LoginItem.set(v) }
+            if let scheme { UserDefaults.standard.set(scheme.rawValue, forKey: ConnectionScheme.key) }
             return ok(appInfo(), "Updated app settings.")
         case "app install-cli":
             guard let newest = versions.installed.first else { throw CLI.Failure(message: "No Valkey version is installed.") }
@@ -413,6 +433,7 @@ enum CLIServer {
         var pid: Int32
         var menuBar, openAtLogin, autoUpdate, canCheckForUpdates: Bool
         var terminal: String
+        var urlScheme: String
         var terminals: [Terminal]
         var registryURL: String
         var registryError: String?
@@ -430,6 +451,7 @@ enum CLIServer {
             openAtLogin: LoginItem.isEnabled, autoUpdate: Updater.shared.automaticallyChecksForUpdates,
             canCheckForUpdates: Updater.shared.canCheckForUpdates,
             terminal: defaults.string(forKey: SettingsKey.terminalApp) ?? TerminalApps.defaultID,
+            urlScheme: ConnectionScheme.current(in: defaults).rawValue,
             terminals: TerminalApps.installed.map {
                 .init(id: Bundle(url: $0)?.bundleIdentifier ?? $0.path,
                       name: FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: ""))

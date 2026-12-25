@@ -158,6 +158,7 @@ enum TerminalApps {
 struct SettingsView: View {
     @AppStorage(SettingsKey.showMenuBarExtra) private var showMenuBarExtra = true
     @AppStorage(SettingsKey.terminalApp) private var terminalApp = TerminalApps.defaultID
+    @AppStorage(ConnectionScheme.key) private var scheme = ConnectionScheme.valkey
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var cliStatus = CLITools.status
@@ -184,6 +185,13 @@ struct SettingsView: View {
                 }
             }
             Text("Used by Connect… to open valkey-cli.").font(.caption).foregroundColor(.secondary)
+
+            Picker("Copy URL scheme", selection: $scheme) {
+                ForEach(ConnectionScheme.allCases, id: \.self) { Text("\($0.rawValue)://").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("Choose redis:// for clients that don’t recognise valkey://. Applies to all servers and the CLI.")
+                .font(.caption).foregroundStyle(.secondary)
 
             Section("Command Line") {
                 HStack {

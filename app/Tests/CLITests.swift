@@ -10,6 +10,24 @@ func code(_ body: () throws -> Any) -> Int32? {
 func parsed(_ args: [String]) -> CLI.Invocation? { try? CLI.parse(args) }
 
 // Invocation
+do {
+    let suite = "ValkeyTests-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    check("default scheme", ConnectionScheme.current(in: defaults) == .valkey)
+    for scheme in ConnectionScheme.allCases {
+        defaults.set(scheme.rawValue, forKey: ConnectionScheme.key)
+        let current = ConnectionScheme.current(in: defaults)
+        check("stored scheme", current == scheme)
+        check("plain URL", current.url(port: 6390, name: "", password: nil) == "\(scheme.rawValue)://127.0.0.1:6390")
+        check("ACL URL", current.url(port: 6379, name: "a@b", password: "p:/") == "\(scheme.rawValue)://a%40b:p%3A%2F@127.0.0.1:6379")
+        check("ACL without password", current.url(port: 6379, name: "a@b", password: nil) == "\(scheme.rawValue)://a%40b@127.0.0.1:6379")
+        check("scheme CLI", parsed(["app", "set", "--url-scheme", scheme.rawValue])?.options["--url-scheme"] == scheme.rawValue)
+    }
+    defaults.set("http", forKey: ConnectionScheme.key)
+    check("invalid preference falls back", ConnectionScheme.current(in: defaults) == .valkey)
+    check("reject unsupported scheme", code { try CLI.parse(["app", "set", "--url-scheme", "http"]) } == CLI.Failure.usage)
+}
 check("symlink name is CLI", CLI.isInvocation(["/opt/homebrew/bin/valkey-app"]))
 check("command arg is CLI", CLI.isInvocation(["/Applications/Valkey.app/Contents/MacOS/Valkey", "list"]))
 check("group arg is CLI", CLI.isInvocation(["Valkey", "versions"]) && CLI.isInvocation(["Valkey", "user"]))
@@ -47,6 +65,8 @@ check("restore confirmation", parsed(["snapshot", "restore", "x", "base", "-y", 
       CLI.Invocation(command: "snapshot restore", args: ["x", "base"], options: ["--yes": ""], json: true))
 check("snapshot missing name", parsed(["snapshot", "create", "cache"]) == nil)
 check("snapshot list", parsed(["snapshot", "list", "cache", "--json"])?.json == true)
+check("snapshot details", parsed(["snapshot", "list", "cache", "--details", "--json"])?.options["--details"] != nil)
+check("omit password", parsed(["url", "cache", "--omit-password", "--json"])?.options["--omit-password"] != nil)
 check("subcommand", parsed(["versions", "install", "9.1.2"]) == CLI.Invocation(command: "versions install", args: ["9.1.2"]))
 check("group alone is a list", parsed(["modules", "--valkey", "9.1"]) == CLI.Invocation(command: "modules", options: ["--valkey": "9.1"]))
 check("user add", parsed(["user", "add", "cache", "app", "--password", "-", "--read-only", "on"])
@@ -208,6 +228,7 @@ check("complete options", words(["set", "cache", "--max"]) == ["--max-memory"])
 check("complete skips used options", !words(["set", "cache", "--persistence", "on", "--"]).contains("--persistence"))
 check("complete toggle values", words(["set", "cache", "--persistence", ""]) == ["on", "off"])
 check("complete eviction policies", words(["set", "cache", "--eviction-policy", "allkeys-l"]) == ["allkeys-lru", "allkeys-lfu"])
+check("complete URL scheme", words(["app", "set", "--url-scheme", "re"]) == ["redis"])
 check("complete open what", words(["open", "cache", ""]) == ["config", "data", "log"])
 check("complete shells", words(["completion", ""]) == ["bash", "zsh", "fish"])
 check("complete nothing for valkey-cli args", words(["cli", "cache", ""]).isEmpty && words(["cli", "cache", "GET", "k"]).isEmpty)

@@ -145,8 +145,10 @@ extension CLI {
              summary: "Print connection code. Passwords come from VALKEY_PASSWORD at runtime.",
              examples: [ex("snippet cache python", "Connect with valkey-py."), ex("snippet cache node --user app --json", "Node code for app.")]),
         Spec(name: "snapshot list", group: "Servers", args: [serverArg],
+             options: [Option("--details", .flag, "Include creation times, backup type and restore compatibility.")],
              summary: "List named snapshots and pre-restore backups.",
-             examples: [ex("snapshot list cache --json", "List snapshot names.")]),
+             examples: [ex("snapshot list cache --json", "List snapshot names."),
+                        ex("snapshot list cache --details --json", "Inspect snapshot metadata before restoring.")]),
         Spec(name: "snapshot create", group: "Servers", args: [serverArg, snapshotArg],
              summary: "Save a stopped server's standard RDB and optional multipart AOF files.",
              examples: [ex("snapshot create cache baseline", "Save a new snapshot.")]),
@@ -159,10 +161,12 @@ extension CLI {
              summary: "Live numbers from INFO: memory, ops/s, clients, keys and hit rate. The server must be running.",
              examples: [ex("stats cache", "Current numbers."), ex("stats cache --watch --json", "Stream INFO metrics.")]),
         Spec(name: "url", group: "Servers", args: [serverArg],
-             options: [Option("--user", .text, "NAME", "The URL for this ACL user instead of the default user."), showSecrets],
-             summary: "Print the connection URL, e.g. valkey://127.0.0.1:6379.",
-             details: "If a password is set it shows as **** unless you add --show-secrets.",
-             examples: [ex("url cache", "URL for the default user."), ex("url cache --user app --show-secrets", "URL with user app's real password.")]),
+             options: [Option("--user", .text, "NAME", "The URL for this ACL user instead of the default user."),
+                       Option("--omit-password", .flag, "Keep the username but omit the password entirely."), showSecrets],
+             summary: "Print the connection URL using the Copy URL scheme (valkey:// by default).",
+             details: "Passwords show as **** by default. Use --omit-password to remove them or --show-secrets to include them.",
+             examples: [ex("url cache", "URL for the default user."), ex("url cache --user app --omit-password", "URL without credentials other than the username."),
+                        ex("url cache --user app --show-secrets", "URL with user app's real password.")]),
         Spec(name: "cli", group: "Servers", args: [serverArg, Arg(name: "valkey-cli args", required: false, variadic: true, help: "Arguments for valkey-cli, passed through unchanged. Without any, valkey-cli is interactive.")],
              summary: "Run the server's own valkey-cli, connected and authenticated.",
              details: "The password goes to valkey-cli in REDISCLI_AUTH, never on the command line. Options after <server> belong to valkey-cli.",
@@ -226,11 +230,13 @@ extension CLI {
              examples: [ex("app", "Version and settings."), ex("app --json", "As JSON, including the installed terminal apps.")]),
         Spec(name: "app set", group: "App",
              options: [Option("--menu-bar", .toggle, "Show the icon in the menu bar."),
+                       Option("--url-scheme", .text, "SCHEME", "Scheme for Copy URL and 'url': valkey (default) or redis."),
                        Option("--open-at-login", .toggle, "Open Valkey.app when you log in. macOS may ask you to approve it in System Settings."),
                        Option("--terminal", .text, "BUNDLE-ID", "Terminal app used by `connect`, e.g. com.apple.Terminal; `app --json` lists the installed choices under terminals."),
                        Option("--auto-update", .toggle, "Check for Valkey.app updates automatically.")],
              summary: "Change Valkey.app's settings; only the options you pass change.",
-             examples: [ex("app set --open-at-login on", "Start Valkey.app at login."), ex("app set --terminal com.mitchellh.ghostty", "Use Ghostty for `connect`.")]),
+             examples: [ex("app set --url-scheme redis", "Use redis:// for clients that need it."),
+                        ex("app set --open-at-login on", "Start Valkey.app at login."), ex("app set --terminal com.mitchellh.ghostty", "Use Ghostty for `connect`.")]),
         Spec(name: "app install-cli", group: "App",
              summary: "Add valkey-cli and valkey-app to /usr/local/bin, with valkey-cli pointing at the newest installed version.",
              details: "Like Settings › Command Line › Install CLI. /usr/local/bin is on every shell's PATH. It also sets up tab completion: zsh (/usr/local/share/zsh/site-functions), fish (~/.config/fish/completions) if fish is installed, and bash (~/.local/share/bash-completion) if bash-completion is installed. macOS asks for an admin password if /usr/local isn't writable. Run it again after installing a newer version to relink valkey-cli.",
@@ -438,6 +444,9 @@ extension CLI {
             guard let opt = s.options.first(where: { $0.name == key }) else { throw usageError("\(s.name) doesn't take \(key).", s) }
             if opt.kind == .number, Int(value).map({ $0 >= 0 }) != true { throw usageError("\(key) must be a number.", s) }
             if opt.kind == .toggle, ConfigRules.bool(value) == nil { throw usageError("\(key) must be on or off.", s) }
+            if key == "--url-scheme", ConnectionScheme(rawValue: value) == nil {
+                throw usageError("--url-scheme must be valkey or redis.", s)
+            }
         }
         if s.name == "create", let name = args.first {
             if options["--name"] != nil { throw usageError("Give the name once: as an argument or with --name.", s) }
@@ -481,6 +490,7 @@ extension CLI {
         if let previous = typed.last, !current.hasPrefix("-"), let o = option(previous), o.kind != .flag, !previous.contains("=") {
             switch o.kind {
             case .toggle: candidates = [("on", ""), ("off", "")]
+            case .text where o.name == "--url-scheme": candidates = ConnectionScheme.allCases.map { ($0.rawValue, "") }
             case .text where o.name == "--eviction-policy": candidates = ConfigRules.evictionPolicies.map { ($0, "") }
             default: return []
             }

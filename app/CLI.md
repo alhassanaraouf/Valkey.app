@@ -42,7 +42,7 @@ Tests: `scripts/test-cli.sh`; they check that every command and option is docume
 - `--json` prints the command's result as JSON on stdout. Errors print `{"error": "…"}` with a non-zero exit code.
   Keys are stable and sorted. Optional keys are omitted when unset (treat a missing key as `null`).
 - Passwords are never printed unless you pass `--show-secrets`. `url` masks the password as `****` without
-  it. `cli` passes the password to valkey-cli in `REDISCLI_AUTH`, never on the command line.
+  it. Use `--omit-password` to keep the ACL username but omit the password entirely. `cli` passes the password to valkey-cli in `REDISCLI_AUTH`, never on the command line.
 - `--password -` reads the password from stdin. `--password ""` removes it.
 - Exit codes: 0 ok, 1 failed, 2 usage, 3 not found / ambiguous, 4 Valkey.app unreachable.
 - Saves detect concurrent edits or deletion while waiting and fail with a retry message instead of
@@ -81,6 +81,8 @@ valkey-app snapshot restore cache baseline --yes --json
 
 Create returns `{name}` and never overwrites an existing snapshot. List returns an array of names. Restore requires `--yes`, verifies file hashes, saves the previous data as a new snapshot and returns `{name, backup}`. The server stays stopped. To undo, restore the returned backup name with `--yes`. If the AOF exchange fails the app swaps the old RDB back. If rollback itself fails, recover from the reported backup before starting.
 
+`valkey-app snapshot list cache --details --json` returns `name`, `createdAt` (ISO 8601 when available), `automatic` and an optional `restoreProblem` from the metadata check. Older snapshots use filesystem creation time and the `before-UUID` naming convention. Full verification still happens at restore.
+
 Snapshots live in `.valkey-snapshots` inside the data directory and contain database data, not app settings, logs or Keychain credentials. Protect them like the database. Use the same server, version, modules and persistence layout. Supported layouts are a saved `dump.rdb` with an explicit save schedule, with or without the standard multipart `appendonlydir` (RDB base and incremental AOF files). Disabled persistence, missing files, nonstandard paths, includes and unrecognised configuration directives are rejected. Do not edit data or run an external server in the directory during a snapshot operation.
 
 **Version** (`versions …`): `version`, `installed`, `available`, `published`, `size`, `usedBy` (server names),
@@ -90,7 +92,7 @@ Snapshots live in `.valkey-snapshots` inside the data directory and contain data
 `installed`, `size`, `usedBy`, `installing`.
 
 **App** (`app …`): `running`, `version`, `build`, `pid`, `appPath`, `dataRoot`, `menuBar`, `openAtLogin`,
-`autoUpdate`, `canCheckForUpdates`, `terminal` (bundle id), `terminals` (`[{id, name}]`), `registryURL`,
+`autoUpdate`, `canCheckForUpdates`, `terminal` (bundle id), `urlScheme` (`valkey` by default or `redis`), `terminals` (`[{id, name}]`), `registryURL`,
 `registryError`, `valkeyCLILink` (`Not installed`, `Installed (Valkey 9.1.2)` or `Out of date: …`).
 
 Other results: `url` → `{url}`, `logs` → `{logFile, lines}` (`-f --json` prints one JSON string per line),
@@ -115,15 +117,15 @@ with a reason (see AGENTS.md).
 | Name, Running / Stopping… / Not running, Modules line, error message | `show <server>` (`state`, `modules`, `failure`) |
 | **Server Settings…** | `show <server>`, `set <server> …` |
 | **Connect…** (valkey-cli in the chosen terminal) | `connect <server>`; `cli <server> [args]` runs it in the current shell |
-| **Copy URL** (default user, or a menu per ACL user) | `url <server> [--user NAME] [--show-secrets]` |
+| **Copy URL** with or without a password | `url <server> [--user NAME] [--omit-password\|--show-secrets]` |
 | **Tools › Edit valkey.conf** | `open <server> config`; path is `configFile` in `show` |
-| **Tools › Show in Finder** | `open <server> data`; path is `dataDirectory` in `show` |
+| **Tools › Show Data Folder in Finder** | `open <server> data`; path is `dataDirectory` in `show` |
 | **Tools › Connection Snippets** | `snippet <server> <language> [--user NAME]` |
-| **Tools › Snapshots** | `snapshot list <server>`, `snapshot create <server> <name>`, `snapshot restore <server> <name> --yes` |
+| **Tools › Snapshots** | `snapshot list <server> [--details]`, `snapshot create <server> <name>`, `snapshot restore <server> <name> --yes` |
 | **Start** / **Stop** / **Restart** | `start` / `stop` / `restart <server>` |
 | Stats tiles: memory, ops/s, clients, keys, hit rate | `stats <server> [--watch]` |
 | Log view, live | `logs <server> [-n N]`, `logs <server> -f` |
-| Log **Filter** field | `logs <server> --filter TEXT` |
+| Log **Filter** and clear | `logs <server> --filter TEXT`; omit `--filter` to clear |
 | **Open Log File** | `open <server> log`; path is `logFile` in `show` |
 
 ### Server Settings / New Server sheet (ServerSettingsView)
@@ -171,6 +173,7 @@ with a reason (see AGENTS.md).
 | Show in menu bar | `app set --menu-bar on|off` |
 | Open at login | `app set --open-at-login on|off` |
 | Terminal (used by Connect…) | `app set --terminal BUNDLE-ID`; choices in `terminals` |
+| Copy URL scheme | `valkey-app app set --url-scheme redis` selects `redis://` for Copy URL and `url` across all servers. Use `--url-scheme valkey` to reset. Check `urlScheme` with `valkey-app app --json`. |
 | Command Line: status, **Install CLI** / **Relink to Newest** (PATH links + tab completion) | `valkeyCLILink` in `app`; `app install-cli`; `completion <shell>` |
 | Check for updates automatically | `app set --auto-update on|off` |
 | Valkey.app version | `version` / `build` in `app` |
@@ -179,7 +182,7 @@ with a reason (see AGENTS.md).
 ### Menu-bar menu (StatusMenu) and app menu
 | UI | CLI |
 |---|---|
-| Each server: Start / Stop, Connect…, Copy URL, Show Data Directory | `start`/`stop`, `connect`, `url`, `open <server> data` |
+| Each server: Start / Stop, Connect…, Copy URL, Show Data Folder in Finder | `start`/`stop`, `connect`, `url`, `open <server> data` |
 | "No servers" | `list` (empty) |
 | **Open Valkey…** | `app open` |
 | **Settings…** | `app` / `app set` (opening the Settings window itself is excluded: every setting is in `app`) |

@@ -74,10 +74,10 @@ private struct ServerMenu: View {
             Button(server.isStopping ? "Stopping…" : server.isRunning ? "Stop" : "Start") {
                 server.isRunning ? server.stop() : server.start()
             }
-            .disabled(server.isStopping)
+            .disabled(server.isStopping || server.snapshotBusy)
             Button("Connect…") { server.openCLI() }.disabled(!server.isRunning || server.isStopping)
             CopyURLButton(server: server)
-            Button("Show Data Directory") { server.showDataDir() }
+            Button("Show Data Folder in Finder") { server.showDataDir() }
         } label: {
             Label("\(server.config.name) — Port \(String(server.config.port))",
                   systemImage: server.isRunning ? "checkmark.circle.fill" : "circle")
@@ -85,18 +85,35 @@ private struct ServerMenu: View {
     }
 }
 
-/// Copies the connection URL; with ACL users it becomes a menu with one entry per user.
+/// Passwords require an explicit clipboard action, including for ACL users.
 struct CopyURLButton: View {
     @ObservedObject var server: ValkeyServer
+    @AppStorage(ConnectionScheme.key) private var scheme = ConnectionScheme.valkey
+
+    @ViewBuilder
+    private func choices(for user: ValkeyServer.Config.User?) -> some View {
+        Button("Copy URL Without Password") { server.copyConnectionURL(for: user) }
+        Button("Copy URL With Password") { server.copyConnectionURL(for: user, includePassword: true) }
+    }
 
     var body: some View {
-        if server.config.accounts.isEmpty {
+        if server.config.accounts.isEmpty && server.config.password == nil {
             Button("Copy URL") { server.copyConnectionURL() }
+                .help("Copy the \(scheme.rawValue):// connection URL")
         } else {
             Menu("Copy URL") {
-                Button("Default user") { server.copyConnectionURL() }
-                ForEach(server.config.accounts) { user in
-                    Button(user.name) { server.copyConnectionURL(for: user) }
+                if server.config.accounts.isEmpty {
+                    choices(for: nil)
+                } else {
+                    if server.config.password == nil {
+                        Button("Default user") { server.copyConnectionURL() }
+                    } else {
+                        Menu("Default user") { choices(for: nil) }
+                    }
+                    Divider()
+                    ForEach(server.config.accounts) { user in
+                        Menu(user.name) { choices(for: user) }
+                    }
                 }
             }
         }
