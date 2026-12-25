@@ -5,18 +5,34 @@
         <link>https://valkey.app/appcast.xml</link>
         <description>Valkey.app updates</description>
         <item>
+            <title>Version 1.7</title>
+            <pubDate>Fri, 25 Dec 2026 13:54:28 +0000</pubDate>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>1.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## What's new
+
+- **Copy URLs for more clients.** Choose `valkey://` or `redis://` in Settings. For protected accounts, choose whether to include the password when copying from the app or menu bar.
+- **Separate developer tools.** Open Connection Snippets or Snapshots directly from Tools. Snippets now confirm when you copy code.
+- **Easier recovery.** See when snapshots were created, identify automatic backups and check compatibility before restoring. Restore still verifies file integrity before replacing data.
+- **More room for server controls.** Secondary actions move into Tools in narrow windows. Clear a log filter in one click and see why some settings and removal actions are unavailable.
+- **CLI updates.** Use `valkey-app app set --url-scheme redis`, `valkey-app url cache --omit-password` or `valkey-app snapshot list cache --details --json`.
+]]></description>
+            <enclosure url="https://github.com/alhassanaraouf/Valkey.app/releases/download/app-v1.7/Valkey.app.zip" length="2624028" type="application/octet-stream" sparkle:edSignature="LYWGxEs8m0jMq18mFvolBTJcas/a+SvKujAaNjINzd9bLa7CxLWCS5Wk7OqYQ5K9LBAQqMpqIZ0HgGzwhC9lDA=="/>
+        </item>
+        <item>
             <title>Version 1.6</title>
             <pubDate>Fri, 25 Dec 2026 13:20:27 +0000</pubDate>
             <sparkle:version>10</sparkle:version>
             <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## What's new
+            <description sparkle:format="markdown">## What's new
 
 - **Connection snippets.** Copy Python, Node.js or Go code for your server and ACL user. The snippet reads passwords from your environment instead of putting them on the clipboard.
 - **Live monitoring.** Track memory, operations per second, clients, keys and cache hit rate while the server view is visible. Stream samples in the terminal with `valkey-app stats cache --watch --json`.
 - **Snapshots and restore.** Stop a server with saved data to create a named snapshot. Restore verifies the snapshot and saves a backup of the current data first, so you can undo the restore. Use the same server, Valkey version, modules and persistence layout.
 - **CLI support.** Run `valkey-app help snippet` or `valkey-app help snapshot create` for examples. All new commands support `--json`.
-]]></description>
+</description>
             <enclosure url="https://github.com/alhassanaraouf/Valkey.app/releases/download/app-v1.6/Valkey.app.zip" length="2518629" type="application/octet-stream" sparkle:edSignature="Rt6cEjWw2LCunIRChqiolZ7+LWu/u9MsGp5xdJVo7YTW4PsFXnEfGdAZj/K9xVXS/l/Wc6etioZBLjT2cckmAA=="/>
         </item>
         <item>
