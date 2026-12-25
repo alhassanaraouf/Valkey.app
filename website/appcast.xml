@@ -5,12 +5,27 @@
         <link>https://valkey.app/appcast.xml</link>
         <description>Valkey.app updates</description>
         <item>
+            <title>Version 1.6</title>
+            <pubDate>Fri, 25 Dec 2026 13:20:27 +0000</pubDate>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## What's new
+
+- **Connection snippets.** Copy Python, Node.js or Go code for your server and ACL user. The snippet reads passwords from your environment instead of putting them on the clipboard.
+- **Live monitoring.** Track memory, operations per second, clients, keys and cache hit rate while the server view is visible. Stream samples in the terminal with `valkey-app stats cache --watch --json`.
+- **Snapshots and restore.** Stop a server with saved data to create a named snapshot. Restore verifies the snapshot and saves a backup of the current data first, so you can undo the restore. Use the same server, Valkey version, modules and persistence layout.
+- **CLI support.** Run `valkey-app help snippet` or `valkey-app help snapshot create` for examples. All new commands support `--json`.
+]]></description>
+            <enclosure url="https://github.com/alhassanaraouf/Valkey.app/releases/download/app-v1.6/Valkey.app.zip" length="2518629" type="application/octet-stream" sparkle:edSignature="Rt6cEjWw2LCunIRChqiolZ7+LWu/u9MsGp5xdJVo7YTW4PsFXnEfGdAZj/K9xVXS/l/Wc6etioZBLjT2cckmAA=="/>
+        </item>
+        <item>
             <title>Version 1.5</title>
             <pubDate>Sun, 08 Nov 2026 14:03:38 +0000</pubDate>
             <sparkle:version>9</sparkle:version>
             <sparkle:shortVersionString>1.5</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## What's new
+            <description sparkle:format="markdown">## What's new
 
 - **Command line: `valkey-app`.** Everything you can do in Valkey.app, you can now do from the terminal, and AI agents can too: create, start, stop and restart servers, change settings, add users, read logs and live stats, connect with `valkey-cli`, and install Valkey versions and modules. Every command has `--json` output for scripts and agents, plus help and examples (`valkey-app help`, `valkey-app help create`). It drives the running app, starting it in the background if needed, so the app and the command line always agree.
 - **Install CLI.** **Settings → Command Line → Install CLI** adds `valkey-cli` and `valkey-app` to `/usr/local/bin`, so they work in any terminal. There's no line to copy into your shell profile. macOS asks for your password once. You can also run `valkey-app app install-cli`.
@@ -20,7 +35,7 @@
 ## Fixes
 
 - **Saving settings in two places at once no longer loses changes.** Editing a server in the app and from the command line at the same time, or while a download is in progress, is now detected instead of overwriting the newer settings.
-]]></description>
+</description>
             <enclosure url="https://github.com/alhassanaraouf/Valkey.app/releases/download/app-v1.5/Valkey.app.zip" length="2337915" type="application/octet-stream" sparkle:edSignature="6+lFCy0ElCiKyQgs6N+pBQvg1AUXFy6JtNXXjLcUmEV+8u2NN3SzqZNmYuF7zhlajkUw14jQBaLoeIBBxeOHBA=="/>
         </item>
         <item>
